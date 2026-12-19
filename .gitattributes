@@ -1,0 +1,6 @@
+# Generated Blazor WebAssembly publish output served by GitHub Pages.
+docs/** linguist-generated=true
+
+# Unmodified third-party Leaflet distribution.
+src/wwwroot/leaflet.css linguist-vendored=true
+src/wwwroot/leaflet.js linguist-vendored=true

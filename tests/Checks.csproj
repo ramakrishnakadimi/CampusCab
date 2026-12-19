@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/BookingService.cs;../src/FareCalculator.cs;../src/RouteService.cs;../src/Trip.cs;../src/Vehicle.cs" />
+    <None Include="../src/wwwroot/routes.json" Link="routes.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

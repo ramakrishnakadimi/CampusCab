@@ -21,7 +21,19 @@ This is a local simulation. Bookings stay in browser storage on the current devi
 
 ## Development
 
-Install a .NET 8 SDK and run `dotnet run --project src`. Open the local URL printed in Terminal. C# handles the booking logic and UI in src/App.razor. JavaScript in src/wwwroot/map.js renders the map and saves browser data.
+Install a .NET 8 SDK and run `dotnet run --project src`. Open the local URL printed in Terminal. The Razor view in `src/App.razor` handles the layout. Its C# code in `App.razor.cs` coordinates the following components.
+
+| C# file | Responsibility |
+| --- | --- |
+| BookingService.cs | Validate capacity and pickup times, prevent overlapping trips and manage history |
+| FareCalculator.cs | Calculate and round rupee quotes |
+| RouteService.cs | Load and validate all 30 routes |
+| Trip.cs | Track cancellation, time conflicts and trip status |
+| Vehicle.cs | Define seat limits and fares |
+
+Leaflet and `src/wwwroot/map.js` render the map. The JavaScript file also provides browser storage access.
+
+Run `dotnet run --project tests` for 12 automated checks using the bundled route data. No network calls are made by the tests.
 
 The docs directory contains the prebuilt site. To update it from the repository root, run the commands below and commit the new build. GitHub Pages serves main, /docs.
 
