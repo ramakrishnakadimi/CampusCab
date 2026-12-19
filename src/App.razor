@@ -1,0 +1,132 @@
+@inject HttpClient Http
+@inject IJSRuntime JS
+@using System.Text.Json
+<nav>
+    <button class="@(history ? "" : "active")" @onclick="BookTab">Book a cab</button>
+    <button class="@(history ? "active" : "")" @onclick="ShowTrips">My trips · @Trips.Count</button>
+</nav>
+@if (Routes.Count == 0) {
+    <p role="status">@message</p>
+} else if (history) {
+    <h1>My trips</h1>
+    <p>Saved on this device · India time</p>
+    @if (Trips.Count == 0) { <p>You haven’t booked a ride yet.</p> }
+    @foreach (var t in Trips) {
+        <article>
+            <strong>@Stops[t.A] → @Stops[t.B]</strong>
+            <p>@t.When.ToString("dd MMM yyyy · h:mm tt") · @Cars[t.Car].Name</p>
+            <div class="line"><b>₹@t.Fare · @t.Id</b><small>@Status(t)</small></div>
+            <div class="line">
+                <button class="link" @onclick="()=>Repeat(t)">Book again</button>
+                @if(Status(t)=="Booked"){
+                    @if(confirmId==t.Id){
+                        <button class="warn" @onclick="()=>Cancel(t)">Confirm cancellation</button>
+                        <button class="link" @onclick="()=>confirmId=null">Keep</button>
+                    }else{<button class="warn" @onclick="()=>confirmId=t.Id">Cancel</button>}
+                }
+            </div>
+        </article>
+    }
+} else if(receipt is Trip ride){
+    <div class="check">✓</div>
+    <h1>Ride booked</h1>
+    <p>Demo reference <b>@ride.Id</b> · No real cab has been requested.</p>
+    <article><strong>@Stops[ride.A] → @Stops[ride.B]</strong>
+        <p>@ride.When.ToString("dd MMM yyyy · h:mm tt") IST</p>
+        <div class="line"><b>@Cars[ride.Car].Name · @ride.Seats passenger(s)</b><b>₹@ride.Fare</b></div>
+    </article>
+    <button class="primary" @onclick="ShowTrips">View my trips →</button>
+    <button class="link" @onclick="BookTab">New booking</button>
+} else {
+    <h1>Where to?</h1>
+    <div class="stops">
+        <label><span>A</span><select aria-label="Pickup" @bind="a" @bind:after="FromChanged">
+            @for(int i=0;i<Stops.Length;i++){<option value="@i">@Stops[i]</option>}
+        </select></label>
+        <label><span>B</span><select aria-label="Destination" @bind="b" @bind:after="ToChanged">
+            @for(int i=0;i<Stops.Length;i++){<option value="@i">@Stops[i]</option>}
+        </select></label>
+        <button class="swap" aria-label="Swap stops" @onclick="Swap">⇅</button>
+    </div>
+    <div class="summary">@Current.Km km &nbsp; · &nbsp; About @Current.Minutes min &nbsp; · &nbsp; Punjab</div>
+    <div class="settings">
+        <label>Pickup time (IST)<select @bind="Timing"><option value="false">Leave now</option><option value="true">Schedule for later</option></select></label>
+        <label>Passengers<select @bind="seats" @bind:after="Fit">
+            @for(int n=1;n<=6;n++){<option value="@n">@n</option>}
+        </select></label>
+    </div>
+    @if(later){<input aria-label="Scheduled pickup" type="datetime-local" @bind="when" min="@Now.ToString("yyyy-MM-ddTHH:mm")" />}
+    <h2>Choose your cab</h2>
+    @for(int i=0;i<Cars.Length;i++){
+        int k=i;var c=Cars[k];
+        <button class="car @(car==k?"chosen":"")" disabled="@(c.Max<seats)" aria-pressed="@(car==k?"true":"false")" @onclick="()=>car=k">
+            <svg width="66" height="36" viewBox="0 0 82 39" aria-hidden="true">
+            <ellipse cx="41" cy="32" rx="38" ry="4" fill="#161638" opacity=".1"/>
+            <path d="@(k==0?"M6 24L10 11Q12 6 20 6H39L56 17L69 20L73 29H5Z":k==1?"M3 29V18L15 16L27 6H48L64 16L77 19L80 29Z":"M3 29L4 9Q4 4 12 4H49L63 15L77 17L80 29Z")" fill="@c.Color" stroke="#27263a" stroke-width="1.4"/>
+            <path d="@(k==0?"M13 16L16 9H25V16ZM28 9H38L50 16H28Z":k==1?"M21 16L29 9H37V16ZM40 9H47L58 16H40Z":"M9 8H23V15H9ZM26 8H39V15H26ZM42 8H49L58 15H42Z")" fill="#242839"/>
+            @foreach(int x in new[]{18,k==0?57:65}){<circle cx="@x" cy="28" r="7" fill="#242338"/><circle cx="@x" cy="28" r="3" fill="#dddce7"/>}
+            </svg>
+            <div><b>@c.Name</b><small>@c.Max seats · @(c.Max<seats?"Too small":c.Detail)</small></div>
+            <strong>₹@Price(k)</strong>
+        </button>
+    }
+    <button class="primary" @onclick="Book">Book @Cars[car].Name · ₹@Price(car) <span>→</span></button>
+    <details><summary>Fare breakdown</summary>₹@Cars[car].Base base + ₹@Cars[car].Rate/km × @Current.Km km. Rounded to the nearest rupee. No payment required.</details>
+}
+@if(Routes.Count>0 && message!=""){<p role="alert">@message</p>}
+@if(!stored){<p role="alert">Browser storage unavailable. Trips will expire when you reload.</p>}
+
+@code{
+    public record Route(decimal Km,int Minutes,double[][] Path);
+    public record Trip(string Id,int A,int B,int Car,int Seats,DateTime When,int Fare,int Duration,bool Cancelled=false);
+    readonly string[] Stops=["LPU campus","Jalandhar City Station","Phagwara Junction","Jalandhar Bus Stand","Jalandhar Cantt","Model Town"];
+    readonly (string Name,int Max,int Base,int Rate,string Color,string Detail)[] Cars=[
+        ("Mini",3,35,11,"#ffd166","Budget ride"),("Sedan",4,55,14,"#d6d9f8","Extra comfort"),("XL",6,80,18,"#8acdc6","Group ride")];
+    static DateTime Now=>DateTime.SpecifyKind(DateTime.UtcNow.AddMinutes(330),DateTimeKind.Unspecified);
+    Dictionary<string,Route> Routes=new();
+    Route Current=>Routes[$"{a}-{b}"];
+    List<Trip> Trips=new();
+    Trip? receipt;
+    DateTime when=Now.AddHours(1);
+    int a=0,b=1,car=0,seats=1;
+    bool later,history,stored=true;
+    string Timing { get=>later?"true":"false";set=>later=value=="true"; }
+    string message="Loading routes…";
+    string? confirmId;
+    int Price(int i)=>(int)Math.Round(Cars[i].Base+Cars[i].Rate*Current.Km,MidpointRounding.AwayFromZero);
+    string Status(Trip t)=>t.Cancelled?"Cancelled":t.When.AddMinutes(t.Duration)<Now?"Past":"Booked";
+    protected override async Task OnInitializedAsync(){
+        try{
+            var data=await Http.GetFromJsonAsync<Dictionary<string,Route>>("routes.json");
+            if(data?.Count!=Stops.Length*(Stops.Length-1)) throw new InvalidDataException();
+            Routes=data;message="";
+        }catch{message="Routes could not load. Refresh the page to retry.";return;}
+        try{Trips=JsonSerializer.Deserialize<List<Trip>>(await JS.InvokeAsync<string?>("myTrips")??"[]")??new();}
+        catch{stored=false;}
+        await Draw();
+    }
+    async Task Draw(){
+        message="";
+        await JS.InvokeVoidAsync("routeView",Current.Path,Stops[a],Stops[b]);
+    }
+    Task FromChanged(){if(a==b)b=(a+1)%Stops.Length;return Draw();}
+    Task ToChanged(){if(a==b)a=(b+1)%Stops.Length;return Draw();}
+    Task Swap(){(a,b)=(b,a);return Draw();}
+    void Fit(){if(Cars[car].Max<seats)car=Array.FindIndex(Cars,c=>c.Max>=seats);}
+    async Task Save(){stored=await JS.InvokeAsync<bool>("storeTrips",JsonSerializer.Serialize(Trips));}
+    async Task Book(){
+        if(receipt!=null)return;
+        var start=later?when:Now;
+        if(later && (start<=Now || start>Now.AddDays(30))){message="Choose a future pickup within 30 days.";return;}
+        if(Trips.Any(t=>!t.Cancelled && t.When<start.AddMinutes(Current.Minutes) && t.When.AddMinutes(t.Duration)>start)){
+            message="You already have a trip at that time. Change the time or cancel it in My trips.";return;
+        }
+        message="";
+        receipt=new Trip("CC"+Guid.NewGuid().ToString("N")[..6].ToUpperInvariant(),a,b,car,seats,start,Price(car),Current.Minutes);
+        Trips.Insert(0,receipt);await Save();
+    }
+    void BookTab(){history=false;receipt=null;message="";confirmId=null;later=false;}
+    void ShowTrips(){history=true;confirmId=null;message="";}
+    async Task Cancel(Trip t){Trips[Trips.IndexOf(t)]=t with{Cancelled=true};confirmId=null;await Save();}
+    async Task Repeat(Trip t){BookTab();a=t.A;b=t.B;car=t.Car;seats=t.Seats;await Draw();}
+}
